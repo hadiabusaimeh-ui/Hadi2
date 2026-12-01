@@ -15,9 +15,9 @@ jobs:
           Expand-Archive -Path $z.FullName -DestinationPath . -Force
       - uses: microsoft/setup-msbuild@v2
       - name: Build
-        working-directory: Creative-EAX-Settings
-        run: msbuild Creative-EAX-Settings.sln /p:Configuration=Release /p:Platform=x64 /p:PlatformToolset=v143
+        working-directory: Hadi.EAX
+        run: msbuild Hadi.EAX.sln /p:Configuration=Release /p:Platform=x64 /p:PlatformToolset=v143
       - uses: actions/upload-artifact@v4
         with:
-          name: Creative-EAX-Settings
-          path: Creative-EAX-Settings/build/Creative-EAX-Settings/
+          name: Hadi.EAX
+          path: Hadi.EAX/build/Hadi.EAX/
