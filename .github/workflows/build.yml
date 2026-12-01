@@ -30,8 +30,12 @@ jobs:
           $sln = Get-ChildItem -Recurse -Filter Hadi.EAX.sln | Select-Object -First 1
           if (-not $sln) { Write-Error "Hadi.EAX.sln was not found"; exit 1 }
           Write-Host "Solution: $($sln.FullName)"
-          msbuild $sln.FullName /m /p:Configuration=Release /p:Platform=x64 /p:PlatformToolset=v143
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          msbuild $sln.FullName /m /p:Configuration=Release /p:Platform=x64 '/flp:logfile=msbuild-errors.log;errorsonly;verbosity=quiet'
+          if ($LASTEXITCODE -ne 0) {
+            Write-Host "=================== BUILD ERRORS ==================="
+            if (Test-Path msbuild-errors.log) { Get-Content msbuild-errors.log | Select-Object -First 40 }
+            exit $LASTEXITCODE
+          }
           $exe = Get-ChildItem -Recurse -Filter EAX.exe | Select-Object -First 1
           if (-not $exe) { Write-Error "EAX.exe was not built"; exit 1 }
           "OUT=$($exe.DirectoryName)" | Out-File -FilePath $env:GITHUB_ENV -Append
@@ -45,9 +49,3 @@ jobs:
         with:
           name: Creative-EAX-Settings
           path: ${{ env.OUT }}
-
-      - name: Publish a Release (only when you push a tag like v1.0)
-        if: startsWith(github.ref, 'refs/tags/v')
-        uses: softprops/action-gh-release@v2
-        with:
-          files: Creative-EAX-Settings-win64.zip
