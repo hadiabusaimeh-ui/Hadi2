@@ -1,51 +1,23 @@
-name: Creative EAX Settings
-
+name: Build EXE
 on:
   push:
   workflow_dispatch:
-
-permissions:
-  contents: write
-
 jobs:
   build:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
-
+      - name: Unzip project
+        shell: pwsh
+        run: |
+          $z = Get-ChildItem -Filter "Creative-EAX-Settings.zip" | Select-Object -First 1
+          Write-Host "Using $($z.Name)"
+          Expand-Archive -Path $z.FullName -DestinationPath . -Force
       - uses: microsoft/setup-msbuild@v2
-
-      - name: Unpack the project zip (only if the files were uploaded as a zip)
-        shell: pwsh
-        run: |
-          if (-not (Get-ChildItem -Recurse -Filter Hadi.EAX.sln)) {
-            $zips = Get-ChildItem -Filter *.zip
-            if (-not $zips) { Write-Error "No Hadi.EAX.sln and no .zip file in the repository. Upload Creative-EAX-Settings.zip."; exit 1 }
-            foreach ($z in $zips) { Expand-Archive -Path $z.FullName -DestinationPath project -Force }
-          }
-
-      - name: Build (Release x64)
-        shell: pwsh
-        run: |
-          $sln = Get-ChildItem -Recurse -Filter Hadi.EAX.sln | Select-Object -First 1
-          if (-not $sln) { Write-Error "Hadi.EAX.sln was not found"; exit 1 }
-          Write-Host "Solution: $($sln.FullName)"
-          msbuild $sln.FullName /m /p:Configuration=Release /p:Platform=x64 '/flp:logfile=msbuild-errors.log;errorsonly;verbosity=quiet'
-          if ($LASTEXITCODE -ne 0) {
-            Write-Host "=================== BUILD ERRORS ==================="
-            if (Test-Path msbuild-errors.log) { Get-Content msbuild-errors.log | Select-Object -First 40 }
-            exit $LASTEXITCODE
-          }
-          $exe = Get-ChildItem -Recurse -Filter EAX.exe | Select-Object -First 1
-          if (-not $exe) { Write-Error "EAX.exe was not built"; exit 1 }
-          "OUT=$($exe.DirectoryName)" | Out-File -FilePath $env:GITHUB_ENV -Append
-
-      - name: Zip the program
-        shell: pwsh
-        run: Compress-Archive -Path "$env:OUT\*" -DestinationPath Creative-EAX-Settings-win64.zip
-
-      - name: Upload build
-        uses: actions/upload-artifact@v4
+      - name: Build
+        working-directory: Creative-EAX-Settings
+        run: msbuild Creative-EAX-Settings.sln /p:Configuration=Release /p:Platform=x64 /p:PlatformToolset=v143
+      - uses: actions/upload-artifact@v4
         with:
           name: Creative-EAX-Settings
-          path: ${{ env.OUT }}
+          path: Creative-EAX-Settings/build/Creative-EAX-Settings/
