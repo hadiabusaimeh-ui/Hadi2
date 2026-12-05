@@ -1,0 +1,72 @@
+name: Build EXE
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # لو رفعت الـ zip نفسه على GitHub (بدون فكّه)، هالخطوة تفكّه تلقائياً.
+      # ولو رفعت الملفات مفكوكة، تتخطى الخطوة وما يصير خطأ.
+      - name: Unzip project (only if a zip is in the repo)
+        shell: pwsh
+        run: |
+          $sln = Get-ChildItem -Recurse -Filter "Hadi.EAX.sln" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if ($sln) { Write-Host "Sources already extracted: $($sln.FullName)"; exit 0 }
+          $z = Get-ChildItem -Recurse -Filter "*.zip" -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $z) { throw "No Hadi.EAX.sln and no .zip found in the repository." }
+          Write-Host "Extracting $($z.FullName)"
+          Expand-Archive -Path $z.FullName -DestinationPath "$env:GITHUB_WORKSPACE\_src" -Force
+
+      - name: Locate solution
+        id: find
+        shell: pwsh
+        run: |
+          $sln = Get-ChildItem -Recurse -Filter "Hadi.EAX.sln" | Select-Object -First 1
+          if (-not $sln) { throw "Hadi.EAX.sln not found" }
+          Write-Host "Solution: $($sln.FullName)"
+          "sln=$($sln.FullName)" >> $env:GITHUB_OUTPUT
+          "dir=$($sln.DirectoryName)" >> $env:GITHUB_OUTPUT
+
+      - uses: microsoft/setup-msbuild@v2
+
+      - name: Build (Release x64)
+        shell: pwsh
+        run: |
+          $ok = $false
+          foreach ($ts in "v143", "v145") {
+            Write-Host "=== Trying toolset $ts ==="
+            msbuild "${{ steps.find.outputs.sln }}" /m /nologo /p:Configuration=Release /p:Platform=x64 /p:PlatformToolset=$ts
+            if ($LASTEXITCODE -eq 0) { $ok = $true; break }
+          }
+          if (-not $ok) { throw "Build failed with all toolsets" }
+
+      - name: Check EXE exists
+        shell: pwsh
+        run: |
+          $exe = Join-Path "${{ steps.find.outputs.dir }}" "build\Hadi.EAX\EAX.exe"
+          if (-not (Test-Path $exe)) { throw "EAX.exe was not produced" }
+          Get-Item $exe | Format-List Name, Length
+
+      - name: Zip the program
+        shell: pwsh
+        run: Compress-Archive -Path "${{ steps.find.outputs.dir }}\build\Hadi.EAX\*" -DestinationPath Hadi.EAX-win64.zip
+
+      - name: Upload build
+        uses: actions/upload-artifact@v4
+        with:
+          name: Hadi.EAX
+          path: ${{ steps.find.outputs.dir }}/build/Hadi.EAX/
+
+      - name: Publish a Release (only when you push a tag like v1.0)
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: Hadi.EAX-win64.zip
